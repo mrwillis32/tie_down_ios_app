@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 
 extension Notification.Name {
@@ -68,7 +69,7 @@ final class TapToPayBridge: NSObject, WKScriptMessageHandler {
     }
 
     private func collect(_ body: [String: Any], requestId: String?) {
-        guard let amount = (body["amount"] as? NSNumber)?.intValue, amount > 0 else {
+        guard let amount = Self.amountCents(from: body["amount"]) else {
             send(["success": false, "error": "Missing or invalid amount"], requestId: requestId)
             return
         }
@@ -97,11 +98,20 @@ final class TapToPayBridge: NSObject, WKScriptMessageHandler {
         }
     }
 
+    /// A whole, positive number of cents. Rejects booleans, fractions and text, so a page bug
+    /// can't turn "15.00" dollars or `true` into a wrong charge.
+    nonisolated static func amountCents(from value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+        let amount = number.doubleValue
+        guard amount.isFinite, amount == amount.rounded(), amount >= 1, amount <= 99_999_999 else { return nil }
+        return Int(amount)
+    }
+
     private func sendStatus() {
         var status: [String: Any] = [
             "connected": terminal.connectedReader != nil,
             "preferred": terminal.preferredKind.rawValue,
-            "tapToPay": true,
+            "tapToPay": UIDevice.current.userInterfaceIdiom == .phone,
             "bluetooth": true,
         ]
         if let kind = terminal.connectedKind { status["kind"] = kind.rawValue }

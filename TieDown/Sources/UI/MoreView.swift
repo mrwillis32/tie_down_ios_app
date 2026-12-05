@@ -32,7 +32,9 @@ struct MoreView: View {
                 Section {
                     ForEach(model.moreItems) { item in
                         NavigationLink {
-                            WebScreen(model: model.screen(for: item), title: item.title)
+                            // Built when the row is opened, not when the list appears, so More
+                            // doesn't create a web view for every item up front.
+                            LazyDestination { WebScreen(model: model.screen(for: item), title: item.title) }
                         } label: {
                             Label(item.title, systemImage: item.systemImage)
                         }
@@ -58,4 +60,15 @@ struct MoreView: View {
             .navigationTitle("More")
         }
     }
+}
+
+/// Defers building a navigation destination until it is shown.
+private struct LazyDestination<Content: View>: View {
+    let build: () -> Content
+
+    init(@ViewBuilder _ build: @escaping () -> Content) {
+        self.build = build
+    }
+
+    var body: some View { build() }
 }

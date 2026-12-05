@@ -215,4 +215,32 @@ final class WebReceiptLinesTests: XCTestCase {
         XCTAssertNil(PrintCommand.parse(["action": "printReceiptLines", "lines": []]))
         XCTAssertNil(PrintCommand.parse(["action": "printReceiptLines"]))
     }
+
+    func testStatusActionAcceptsBothNames() {
+        XCTAssertEqual(PrintCommand.parse(["action": "getStatus"]), .status)
+        XCTAssertEqual(PrintCommand.parse(["action": "status"]), .status)
+    }
+
+    func testLongBusinessNameWrapsAtHalfWidth() throws {
+        var message = ReceiptPayloadTests.webMessage
+        var org = message["org"] as? [String: Any] ?? [:]
+        org["name"] = "Hilton Head Harbor RV Resort & Marina"
+        message["org"] = org
+        guard case let .receipt(receipt, _)? = PrintCommand.parse(message) else {
+            return XCTFail("receipt did not parse")
+        }
+        for columns in [32, 48] {
+            let large = ReceiptFormatter(columns: columns).lines(for: receipt).filter { $0.style == .large }
+            XCTAssertFalse(large.isEmpty)
+            XCTAssertTrue(large.allSatisfy { $0.text.count <= columns / 2 }, "double-width line too long at \(columns) columns")
+        }
+    }
+
+    func testQuantityNeverTrapsOnExtremeValues() {
+        XCTAssertEqual(ReceiptFormatter.quantity(3), "3")
+        XCTAssertEqual(ReceiptFormatter.quantity(10.5), "10.5")
+        XCTAssertEqual(ReceiptFormatter.quantity(.infinity), "0")
+        XCTAssertEqual(ReceiptFormatter.quantity(.nan), "0")
+        XCTAssertEqual(ReceiptFormatter.quantity(1e300).isEmpty, false)
+    }
 }

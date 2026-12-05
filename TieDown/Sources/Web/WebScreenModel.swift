@@ -14,6 +14,7 @@ final class WebScreenModel: NSObject, ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var progress: Double = 0
     @Published private(set) var loadError: LoadError?
+    private var lastSessionRetry: Date?
     @Published private(set) var canGoBack = false
     @Published private(set) var title: String = ""
 
@@ -91,7 +92,10 @@ final class WebScreenModel: NSObject, ObservableObject {
     }
 
     func load(path: String) {
-        guard let url = URL(string: path, relativeTo: AppEnvironment.current.appBaseURL) else { return }
+        // Only ever load our own web app here; a path such as "//other.site" resolves elsewhere.
+        guard let url = URL(string: path, relativeTo: AppEnvironment.current.appBaseURL),
+              AppEnvironment.current.isAppHost(url.host)
+        else { return }
         loadError = nil
         hasLoaded = true
         webView.load(URLRequest(url: url))
@@ -124,10 +128,28 @@ final class WebScreenModel: NSObject, ObservableObject {
         }
         if path == "/login" {
             // The web app bounced us to its login page: the session cookie is missing or expired.
-            Task { await auth.handleWebSessionExpired() }
+            Task {
+                if await auth.handleWebSessionExpired() {
+                    retryAfterSessionRefresh()
+                } else if auth.session != nil {
+                    // Still signed in, but the session couldn't be confirmed right now.
+                    loadError = .failed("TieDown couldn't confirm your sign-in. Check your connection and try again.")
+                }
+            }
             return true
         }
         return false
+    }
+
+    /// The session cookie is fresh again: reload the page the web app bounced. Only once in a
+    /// while, so a server that keeps bouncing shows an error instead of looping.
+    private func retryAfterSessionRefresh() {
+        if let last = lastSessionRetry, Date().timeIntervalSince(last) < 30 {
+            loadError = .failed("TieDown couldn't confirm your sign-in. Try again in a moment.")
+            return
+        }
+        lastSessionRetry = Date()
+        reload()
     }
 
     private func openExternally(_ url: URL) {
@@ -195,6 +217,16 @@ extension WebScreenModel: WKNavigationDelegate {
         _: WKWebView,
         decidePolicyFor response: WKNavigationResponse
     ) async -> WKNavigationResponsePolicy {
+        // A server error for the page itself (5xx, or 426 from something that isn't the web app)
+        // gets the native error screen with Try Again, not the server's raw error text.
+        if response.isForMainFrame,
+           let http = response.response as? HTTPURLResponse,
+           http.statusCode == 426 || http.statusCode >= 500
+        {
+            let host = http.url?.host ?? AppEnvironment.current.appHost
+            loadError = .failed("The server at \(host) answered with an error (HTTP \(http.statusCode)).")
+            return .cancel
+        }
         if !response.canShowMIMEType { return .download }
         if let http = response.response as? HTTPURLResponse,
            let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
@@ -302,6 +334,7 @@ extension WebScreenModel: WKUIDelegate {
             try? await Task.sleep(nanoseconds: 120_000_000_000)
             guard let self, let window else { return }
             self.printWindows.removeAll { $0 === window }
+            self.printedWindows.remove(ObjectIdentifier(window))
         }
         return window
     }

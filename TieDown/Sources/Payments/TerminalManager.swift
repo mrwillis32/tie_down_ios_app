@@ -117,6 +117,10 @@ final class TerminalManager: NSObject, ObservableObject {
     private var discoveryMode: DiscoveryMode = .none
     private var discoverCancelable: Cancelable?
     private var collectCancelable: Cancelable?
+    /// Cancel was asked for before the card prompt was on screen.
+    private var cancelRequested = false
+    /// Name shown to the customer on the Tap to Pay sheet.
+    var merchantDisplayName = "TieDown"
     private var connectTask: Task<Reader, Error>?
     private var tapToPayContinuation: CheckedContinuation<Reader, Error>?
     private var bluetoothReaders: [String: Reader] = [:]
@@ -178,7 +182,7 @@ final class TerminalManager: NSObject, ObservableObject {
 
         statusMessage = "Connecting…"
         let connectionConfig = try TapToPayConnectionConfigurationBuilder(delegate: self, locationId: locationId)
-            .setMerchantDisplayName("TieDown")
+            .setMerchantDisplayName(merchantDisplayName)
             .setTosAcceptancePermitted(true)
             .setAutoReconnectOnUnexpectedDisconnect(true)
             .build()
@@ -312,6 +316,15 @@ final class TerminalManager: NSObject, ObservableObject {
         statusMessage = nil
     }
 
+    /// Sign-out: drop the reader and the SDK's cached account, so the next business to sign in
+    /// on this device never reuses the previous one's connection.
+    func resetForSignOut() async {
+        await disconnect()
+        if Terminal.isInitialized() {
+            _ = Terminal.shared.clearCachedCredentials()
+        }
+    }
+
     // MARK: - Shared connection helpers
 
     private func fetchLocationId(api: APIClient) async throws -> String {
@@ -368,9 +381,11 @@ final class TerminalManager: NSObject, ObservableObject {
         guard amountCents > 0 else { return .failure("Amount must be greater than zero.") }
         guard let api else { return .failure(TerminalError.notConfigured.localizedDescription) }
         isCollecting = true
+        cancelRequested = false
         defer {
             isCollecting = false
             collectCancelable = nil
+            cancelRequested = false
         }
 
         let kind = ReaderKind.forPayment(requested: requested, connected: connectedKind, preferred: preferredKind)
@@ -382,6 +397,7 @@ final class TerminalManager: NSObject, ObservableObject {
                 guard connectedKind == .bluetooth else { throw TerminalError.noBluetoothReader }
             }
 
+            try throwIfCancelRequested()
             statusMessage = "Creating payment…"
             struct IntentRequest: Encodable, Sendable {
                 let amount: Int
@@ -398,6 +414,7 @@ final class TerminalManager: NSObject, ObservableObject {
             )
 
             let intent = try await retrieve(clientSecret: created.client_secret)
+            try throwIfCancelRequested()
             statusMessage = kind == .tapToPay ? "Hold card near the top of the iPhone" : "Insert, tap or swipe card"
             let collected = try await collect(intent)
             statusMessage = "Processing…"
@@ -415,13 +432,29 @@ final class TerminalManager: NSObject, ObservableObject {
         } catch {
             statusMessage = nil
             let nsError = error as NSError
-            let canceled = nsError.domain == "com.stripe-terminal" && nsError.code == 2020 // SCPErrorCanceled
+            let canceled = error is CancelRequested
+                || (nsError.domain == "com.stripe-terminal" && nsError.code == 2020) // SCPErrorCanceled
             return .failure(canceled ? "Payment canceled." : error.localizedDescription, canceled: canceled)
         }
     }
 
+    private struct CancelRequested: Error {}
+
+    private func throwIfCancelRequested() throws {
+        if cancelRequested { throw CancelRequested() }
+    }
+
     func cancelCollect() {
-        guard let collectCancelable, !collectCancelable.completed else { return }
+        guard isCollecting else { return }
+        guard let collectCancelable else {
+            // Before the card prompt there is nothing to cancel in the SDK yet: remember the
+            // request and stop at the next step instead of prompting for a card anyway.
+            cancelRequested = true
+            statusMessage = "Canceling…"
+            return
+        }
+        // The card has already been read and is being processed: too late to cancel.
+        guard !collectCancelable.completed else { return }
         collectCancelable.cancel { [weak self] error in
             Task { @MainActor in
                 self?.statusMessage = error == nil ? "Canceled" : "Couldn't cancel: \(error!.localizedDescription)"

@@ -34,7 +34,9 @@ struct ReceiptFormatter {
         let org = receipt.org
 
         if receipt.isOn("company_name"), let name = org.name, !name.isEmpty {
-            out.append(Line(text: name, alignment: .center, style: .large))
+            // Double-width text fits half as many characters per line.
+            out += ReceiptFormatter(columns: max(columns / 2, 1)).wrap(name)
+                .map { Line(text: $0, alignment: .center, style: .large) }
         }
         if receipt.isOn("company_address"), let address = org.address, !address.isEmpty {
             out += wrap(address).map { Line(text: $0, alignment: .center) }
@@ -264,9 +266,12 @@ struct ReceiptFormatter {
     }
 
     static func quantity(_ value: Double) -> String {
-        if value.rounded() == value { return String(Int(value)) }
+        guard value.isFinite else { return "0" }
+        // Int(_:) traps on values outside its range.
+        if value.rounded() == value, abs(value) < 1e15 { return String(Int(value)) }
         var text = String(format: "%.4f", value)
         while text.hasSuffix("0") { text.removeLast() }
+        if text.hasSuffix(".") { text.removeLast() }
         return text
     }
 }

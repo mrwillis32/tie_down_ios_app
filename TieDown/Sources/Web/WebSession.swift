@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import WebKit
 
 /// Shared web state for every tab: one cookie store, so signing in natively
@@ -12,7 +13,8 @@ final class WebSession {
     private init() {}
 
     /// Writes the `tiedown_session` cookie the web app's server reads (HttpOnly, Secure, host-only).
-    func installSessionCookie(token: String) {
+    /// Returns once the cookie is stored, so a page loaded afterwards is sure to send it.
+    func installSessionCookie(token: String) async {
         let env = AppEnvironment.current
         let properties: [HTTPCookiePropertyKey: Any] = [
             .name: AppEnvironment.sessionCookieName,
@@ -25,7 +27,7 @@ final class WebSession {
             .sameSitePolicy: HTTPCookieStringPolicy.sameSiteLax.rawValue,
         ]
         guard let cookie = HTTPCookie(properties: properties) else { return }
-        dataStore.httpCookieStore.setCookie(cookie)
+        await dataStore.httpCookieStore.setCookie(cookie)
     }
 
     /// Removes cookies, local storage and caches for every site.
@@ -43,11 +45,13 @@ final class WebSession {
         config.defaultWebpagePreferences.allowsContentJavaScript = true
 
         let controller = config.userContentController
+        // Tap to Pay on iPhone does not exist on iPad.
+        let tapToPay = UIDevice.current.userInterfaceIdiom == .phone
         controller.addUserScript(WKUserScript(
             source: """
             window.__TIEDOWN_NATIVE__ = true;
             window.__TIEDOWN_PLATFORM__ = 'ios';
-            window.__TIEDOWN_NATIVE_FEATURES__ = { tapToPay: true, bluetoothReaders: true, printing: true, push: true, share: true, haptics: true };
+            window.__TIEDOWN_NATIVE_FEATURES__ = { tapToPay: \(tapToPay), bluetoothReaders: true, printing: true, push: true, share: true, haptics: true };
             document.documentElement.classList.add('tiedown-native', 'tiedown-ios');
             """,
             injectionTime: .atDocumentStart,

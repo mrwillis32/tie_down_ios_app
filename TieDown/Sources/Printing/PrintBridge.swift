@@ -49,7 +49,7 @@ enum PrintCommand: Equatable {
             return .page(title: title)
         case "openCashDrawer":
             return .openCashDrawer
-        case "getStatus":
+        case "getStatus", "status":
             return .status
         case "openSettings":
             return .openSettings
@@ -69,7 +69,7 @@ enum PrintCommand: Equatable {
 ///   { action: "openCashDrawer" } | { action: "getStatus" } | { action: "openSettings" }
 ///
 /// Native → web:
-///   window.onNativePrintResult({ success, error? })
+///   window.onNativePrintResult({ success, error?, requestId? })
 ///   window.onNativePrinterStatus({ hasPrinter, name?, kind? })
 @MainActor
 final class PrintBridge: NSObject, WKScriptMessageHandler {
@@ -107,10 +107,14 @@ final class PrintBridge: NSObject, WKScriptMessageHandler {
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         // Our own pages only. Print windows and srcdoc/about:blank iframes inherit our origin.
-        guard AppEnvironment.current.isAppHost(message.frameInfo.securityOrigin.host),
-              let command = PrintCommand.parse(message.body)
-        else { return }
+        guard AppEnvironment.current.isAppHost(message.frameInfo.securityOrigin.host) else { return }
         let source = message.webView
+        let requestId = (message.body as? [String: Any])?["requestId"] as? String
+        guard let command = PrintCommand.parse(message.body) else {
+            // Answer instead of leaving the page waiting for a result that never comes.
+            send(["success": false, "error": "Unsupported or incomplete print request."], to: source, requestId: requestId)
+            return
+        }
         switch command {
         case .receipt, .receiptLines, .html, .page: onPrintRequest?(source)
         default: break
@@ -126,7 +130,10 @@ final class PrintBridge: NSObject, WKScriptMessageHandler {
                 case let .html(html, title):
                     try await printers.printHTML(html, jobName: title)
                 case let .page(title):
-                    guard let page = source ?? webView else { return }
+                    guard let page = source ?? webView else {
+                        send(["success": false, "error": "Nothing to print."], to: source, requestId: requestId)
+                        return
+                    }
                     try await printers.printWebView(page, jobName: title)
                 case .openCashDrawer:
                     try await printers.openCashDrawer()
@@ -137,9 +144,9 @@ final class PrintBridge: NSObject, WKScriptMessageHandler {
                     NotificationCenter.default.post(name: .tdOpenNativeSettings, object: NativeSettingsScreen.printers)
                     return
                 }
-                send(["success": true], to: source)
+                send(["success": true], to: source, requestId: requestId)
             } catch {
-                send(["success": false, "error": error.localizedDescription], to: source)
+                send(["success": false, "error": error.localizedDescription], to: source, requestId: requestId)
             }
         }
     }
@@ -153,7 +160,9 @@ final class PrintBridge: NSObject, WKScriptMessageHandler {
         evaluate("onNativePrinterStatus", status, in: target)
     }
 
-    private func send(_ payload: [String: Any], to target: WKWebView?) {
+    private func send(_ payload: [String: Any], to target: WKWebView?, requestId: String? = nil) {
+        var payload = payload
+        if let requestId { payload["requestId"] = requestId }
         evaluate("onNativePrintResult", payload, in: target)
     }
 

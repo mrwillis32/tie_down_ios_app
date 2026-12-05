@@ -172,3 +172,61 @@ final class ReaderKindTests: XCTestCase {
         XCTAssertEqual(result.error, TerminalError.noBluetoothReader.localizedDescription)
     }
 }
+
+final class RegressionFixTests: XCTestCase {
+    /// NAV-10 / W1: links may only open pages inside the web app, never sign out.
+    func testDeepLinkPathsAreRestrictedToTheApp() {
+        for path in ["/", "/pos", "/pos/orders/123", "/reservations?view=calendar", "/portal/dashboard",
+                     "/pos/../reports", "/customers/logout-history"] {
+            XCTAssertTrue(AppModel.isSafeAppPath(path), path)
+        }
+        for path in ["", "pos", "//example.com/x", "/\\example.com", "/logout", "/LOGOUT", "/logout/",
+                     "/logout?next=/pos", "/login", "/login#x", "https://example.com",
+                     "/%6Cogout", "/pos/../logout", "/pos/%2E%2E/logout", "/./login", "/pos/..\\logout"] {
+            XCTAssertFalse(AppModel.isSafeAppPath(path), path)
+        }
+    }
+
+    /// PAY-19 / P9: only a whole, positive number of cents may be charged.
+    func testPaymentAmountMustBeWholePositiveCents() {
+        XCTAssertEqual(TapToPayBridge.amountCents(from: NSNumber(value: 1500)), 1500)
+        XCTAssertEqual(TapToPayBridge.amountCents(from: 1), 1)
+        XCTAssertNil(TapToPayBridge.amountCents(from: NSNumber(value: 15.5)))
+        XCTAssertNil(TapToPayBridge.amountCents(from: NSNumber(value: true)))
+        XCTAssertNil(TapToPayBridge.amountCents(from: 0))
+        XCTAssertNil(TapToPayBridge.amountCents(from: -500))
+        XCTAssertNil(TapToPayBridge.amountCents(from: "1500"))
+        XCTAssertNil(TapToPayBridge.amountCents(from: nil))
+        XCTAssertNil(TapToPayBridge.amountCents(from: NSNumber(value: 100_000_000)))
+    }
+
+    /// SEC-08 / A10: a session left in the Keychain by a deleted copy of the app is dropped.
+    func testKeychainIsWipedOnlyOnFirstLaunchAfterInstall() {
+        let suite = "RegressionFixTests.keychain"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "regression.test.session"
+        defer { KeychainStore.delete(key) }
+
+        KeychainStore.set(Data("old".utf8), for: key)
+        KeychainStore.wipeIfFreshInstall(key: key, defaults: defaults)
+        XCTAssertNil(KeychainStore.data(for: key), "fresh install must not inherit a session")
+
+        KeychainStore.set(Data("new".utf8), for: key)
+        KeychainStore.wipeIfFreshInstall(key: key, defaults: defaults)
+        XCTAssertEqual(KeychainStore.data(for: key), Data("new".utf8), "later launches keep the session")
+    }
+
+    /// PAY-04 / P4: cancel with no payment running is a no-op and leaves the manager usable.
+    @MainActor
+    func testCancelWithoutPaymentIsHarmless() async {
+        let terminal = TerminalManager(defaults: UserDefaults(suiteName: "RegressionFixTests.pay")!)
+        terminal.configure(api: APIClient(baseURL: URL(string: "http://127.0.0.1:9")!))
+        terminal.cancelCollect()
+        XCTAssertFalse(terminal.isCollecting)
+        let result = await terminal.collectPayment(amountCents: 500, currency: "usd", orderId: nil, reader: .bluetooth)
+        XCTAssertEqual(result.error, TerminalError.noBluetoothReader.localizedDescription)
+        XCTAssertFalse(result.canceled)
+    }
+}

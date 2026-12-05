@@ -160,7 +160,8 @@ private extension KeyedDecodingContainer {
     func lenientString(_ key: Key, default fallback: String = "") -> String {
         if let value = try? decodeIfPresent(String.self, forKey: key) { return value }
         if let number = try? decodeIfPresent(Double.self, forKey: key) {
-            return number.rounded() == number ? String(Int(number)) : String(number)
+            // Int(_:) traps on values outside its range.
+            return number.rounded() == number && abs(number) < 1e15 ? String(Int(number)) : String(number)
         }
         return fallback
     }

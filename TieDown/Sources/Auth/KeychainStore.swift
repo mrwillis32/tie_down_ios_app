@@ -40,6 +40,15 @@ enum KeychainStore {
         return status == errSecSuccess
     }
 
+    /// Keychain items survive deleting the app; UserDefaults do not. On the first launch after an
+    /// install, remove whatever a previous copy of the app left behind.
+    static func wipeIfFreshInstall(key: String, defaults: UserDefaults = .standard) {
+        let marker = "keychain.installMarker"
+        guard !defaults.bool(forKey: marker) else { return }
+        delete(key)
+        defaults.set(true, forKey: marker)
+    }
+
     static func delete(_ key: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,

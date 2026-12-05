@@ -29,6 +29,7 @@ final class AppModel: ObservableObject {
         terminal.configure(api: api)
         push.api = api
         push.onOpenPath = { [weak self] path in self?.open(path: path) }
+        auth.onSessionEnding = { [weak self] in await self?.push.unregister() }
 
         auth.$state
             .removeDuplicates()
@@ -70,6 +71,7 @@ final class AppModel: ObservableObject {
 
     /// Opens a web path (deep link / notification): picks the tab whose root matches, else Home.
     func open(path: String) {
+        guard Self.isSafeAppPath(path) else { return }
         guard auth.session != nil else {
             pendingPath = path
             return
@@ -83,6 +85,29 @@ final class AppModel: ObservableObject {
         guard let tab = match else { return }
         selectedTabId = tab.id
         screen(for: tab).load(path: path)
+    }
+
+    /// Deep links and notifications may only open pages inside the web app: one leading slash
+    /// (so "//host" and "/\\host" can't point at another site), and never the sign-in or
+    /// sign-out routes (a link must not be able to sign the user out).
+    nonisolated static func isSafeAppPath(_ path: String) -> Bool {
+        guard path.hasPrefix("/"), !path.hasPrefix("//"), !path.hasPrefix("/\\") else { return false }
+        guard !path.contains(where: \.isNewline) else { return false }
+        // Compare the route the way the web view resolves it: no query or fragment,
+        // percent-decoded, "." and ".." segments collapsed, case-insensitive.
+        var route = path
+        if let cut = route.firstIndex(where: { $0 == "?" || $0 == "#" }) { route = String(route[..<cut]) }
+        route = (route.removingPercentEncoding ?? route).lowercased().replacingOccurrences(of: "\\", with: "/")
+        var segments: [Substring] = []
+        for segment in route.split(separator: "/", omittingEmptySubsequences: true) {
+            switch segment {
+            case ".": continue
+            case "..": if !segments.isEmpty { segments.removeLast() }
+            default: segments.append(segment)
+            }
+        }
+        let resolved = "/" + segments.joined(separator: "/")
+        return resolved != "/logout" && resolved != "/login"
     }
 
     /// Handles `tiedown://open?path=/pos/orders/123` and `https://app.tiedown.us/...` links.
@@ -112,6 +137,8 @@ final class AppModel: ObservableObject {
             break
         case let .signedIn(session):
             let portal = session.portal
+            // Customers see the business's own name on the Tap to Pay sheet.
+            terminal.merchantDisplayName = session.user.organizationName.flatMap { $0.isEmpty ? nil : $0 } ?? "TieDown"
             if portal != lastPortal {
                 screens.removeAll()
                 tabs = AppTab.primary(for: portal)
@@ -130,7 +157,7 @@ final class AppModel: ObservableObject {
             moreItems = []
             lastPortal = nil
             lock.reset()
-            Task { await terminal.disconnect() }
+            Task { await terminal.resetForSignOut() }
         }
     }
 
@@ -151,7 +178,7 @@ final class AppModel: ObservableObject {
     }
 
     func signOut() async {
-        await push.unregister()
+        // Push is unregistered by `auth.onSessionEnding`, while the token still works.
         await auth.signOut()
     }
 }
