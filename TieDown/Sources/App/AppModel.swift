@@ -2,6 +2,11 @@ import Combine
 import Foundation
 import SwiftUI
 
+/// The part of `GET /api/v1/auth/me` the app uses.
+private struct MePermissions: Decodable, Sendable {
+    let permissions: [String]
+}
+
 /// Composition root: owns the long-lived services and the per-tab web screens.
 @MainActor
 final class AppModel: ObservableObject {
@@ -146,6 +151,7 @@ final class AppModel: ObservableObject {
                 selectedTabId = tabs.first?.id ?? "home"
                 lastPortal = portal
                 onFirstSignIn()
+                Task { await loadPermissions(for: portal) }
             }
             if let pendingPath {
                 self.pendingPath = nil
@@ -159,6 +165,16 @@ final class AppModel: ObservableObject {
             lock.reset()
             Task { await terminal.resetForSignOut() }
         }
+    }
+
+    /// Hides "More" entries whose page would only say "Access Denied" for this user.
+    /// On failure the full list stays: each page still checks the permission itself.
+    private func loadPermissions(for portal: Portal) async {
+        let userId = auth.session?.user.id
+        guard let me: MePermissions = try? await auth.api.get("/api/v1/auth/me") else { return }
+        // Someone else may have signed in, or the portal changed, while the request was in flight.
+        guard lastPortal == portal, userId != nil, auth.session?.user.id == userId else { return }
+        moreItems = AppTab.visible(AppTab.more(for: portal), permissions: Set(me.permissions))
     }
 
     private func onFirstSignIn() {

@@ -25,6 +25,7 @@
 		6A78A8EBB899358E8CA0BBE4 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549BCA78E30C034FD8F4CCD0 /* KeychainStore.swift */; };
 		73BD17D84D548E15099D6FAA /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1AA61F19CE496C274013B6 /* APIClient.swift */; };
 		757C44D31309D14A19D77B18 /* CardReaderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150C5B0B6FFC330B901851DF /* CardReaderSettingsView.swift */; };
+		71A7283B2ECD6401C6B721BD /* AppTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28068F8B9F9DF7814CE585BA /* AppTabTests.swift */; };
 		80112E050BE1C04DAF64358F /* EscPosTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 777A2F650C57A1A70C7F68CD /* EscPosTests.swift */; };
 		8728641DE6F72F5BA8950C88 /* NativeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7DEC1AADA9EF63174598245 /* NativeBridge.swift */; };
 		8B7DBBF1D3118EB625B50DAF /* ReceiptPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F9E3A3F04704B6B1984C34 /* ReceiptPayload.swift */; };
@@ -78,6 +79,7 @@
 		70F9E3A3F04704B6B1984C34 /* ReceiptPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReceiptPayload.swift; sourceTree = "<group>"; };
 		717914A8AD6298DA47A47FCC /* AppSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettingsView.swift; sourceTree = "<group>"; };
 		71DDC98DFD870996C65D694D /* BiometricLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricLock.swift; sourceTree = "<group>"; };
+		28068F8B9F9DF7814CE585BA /* AppTabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTabTests.swift; sourceTree = "<group>"; };
 		777A2F650C57A1A70C7F68CD /* EscPosTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EscPosTests.swift; sourceTree = "<group>"; };
 		77FB79DE121E69B0CF8CAAB7 /* NetworkMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkMonitor.swift; sourceTree = "<group>"; };
 		8232F663582A8E1716364D99 /* MoreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoreView.swift; sourceTree = "<group>"; };
@@ -169,6 +171,7 @@
 		A5FE9AE594D523E457029C83 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				28068F8B9F9DF7814CE585BA /* AppTabTests.swift */,
 				777A2F650C57A1A70C7F68CD /* EscPosTests.swift */,
 				70F81E3AAE6E9BC99FAD7227 /* PrinterStoreAndTransportTests.swift */,
 				44CD1EA67312B205686B3E1C /* ReceiptTests.swift */,
@@ -391,6 +394,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				71A7283B2ECD6401C6B721BD /* AppTabTests.swift in Sources */,
 				80112E050BE1C04DAF64358F /* EscPosTests.swift in Sources */,
 				621B8DCD51732FA83D050C78 /* PrinterStoreAndTransportTests.swift in Sources */,
 				188015B2F7F54914C97F1C53 /* ReceiptTests.swift in Sources */,

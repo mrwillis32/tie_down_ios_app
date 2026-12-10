@@ -6,6 +6,16 @@ struct AppTab: Identifiable, Hashable, Sendable {
     let title: String
     let systemImage: String
     let path: String
+    /// Permission the web page checks before showing its content (the name the API's `/auth/me`
+    /// returns, as in `<Can permission=...>`). Entries the user lacks it for are hidden.
+    var permission: String? = nil
+
+    /// The entries this user can open. `permissions` is nil until `/auth/me` has answered, and
+    /// then everything is shown: the web page still enforces its own check.
+    static func visible(_ items: [AppTab], permissions: Set<String>?) -> [AppTab] {
+        guard let permissions, !permissions.contains("all") else { return items }
+        return items.filter { item in item.permission.map(permissions.contains) ?? true }
+    }
 
     /// Primary tab-bar entries for a portal. "More" is appended by the tab view.
     static func primary(for portal: Portal) -> [AppTab] {
@@ -40,10 +50,10 @@ struct AppTab: Identifiable, Hashable, Sendable {
         case .staff:
             [
                 AppTab(id: "orders", title: "Orders", systemImage: "list.bullet.rectangle", path: "/pos/orders"),
-                AppTab(id: "invoices", title: "Invoices", systemImage: "doc.plaintext", path: "/pos/invoices"),
-                AppTab(id: "products", title: "Products", systemImage: "shippingbox", path: "/pos/product-setup"),
+                AppTab(id: "invoices", title: "Invoices", systemImage: "doc.plaintext", path: "/pos/invoices", permission: "View Invoice"),
+                AppTab(id: "products", title: "Products", systemImage: "shippingbox", path: "/pos/product-setup", permission: "View Products"),
                 AppTab(id: "fleet", title: "Fleet", systemImage: "truck.box", path: "/fleet"),
-                AppTab(id: "reports", title: "Reports", systemImage: "chart.bar", path: "/reports"),
+                AppTab(id: "reports", title: "Reports", systemImage: "chart.bar", path: "/reports", permission: "View Report"),
                 AppTab(id: "team", title: "Team", systemImage: "person.3", path: "/team"),
                 AppTab(id: "settings", title: "Web Settings", systemImage: "gearshape", path: "/settings"),
                 AppTab(id: "profile", title: "Profile", systemImage: "person.crop.circle", path: "/profile"),
