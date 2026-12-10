@@ -143,7 +143,8 @@ final class AuthService: ObservableObject {
 
     /// Mirrors the web login (apps/app/src/routes/login.tsx): try tenant, then customer, then owner portal.
     func signIn(email: String, password: String) async throws {
-        let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Emails are case-insensitive: the API matches them lowercased (AUTH-02).
+        let normalized = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let generation = sessionGeneration
         var lastError: Error = APIError.server(status: 401, message: "Invalid email or password")
         var portals = ["tenant", "customer", "owner"]
@@ -157,7 +158,7 @@ final class AuthService: ObservableObject {
             do {
                 let response: LoginResponse = try await anonymousAPI.post(
                     "/api/v1/auth/login",
-                    body: LoginRequest(email: trimmed, password: password, portal: portal)
+                    body: LoginRequest(email: normalized, password: password, portal: portal)
                 )
                 guard let user = response.user else { throw APIError.decoding("missing user") }
                 let session = StoredSession(

@@ -5,6 +5,8 @@ import WebKit
 struct WebScreen: View {
     @ObservedObject var model: WebScreenModel
     let title: String
+    /// True when pushed onto a navigation stack (More items), which already has a system back button.
+    var isPushed = false
 
     var body: some View {
         ZStack {
@@ -26,6 +28,9 @@ struct WebScreen: View {
         }
         .navigationTitle(model.title.isEmpty ? title : model.title.replacingOccurrences(of: " · TieDown", with: ""))
         .navigationBarTitleDisplayMode(.inline)
+        // A pushed screen with web history shows one back button, not the system one plus ours.
+        // At the first page the system back button (and its swipe) returns to More.
+        .navigationBarBackButtonHidden(isPushed && model.canGoBack)
         .toolbar {
             if model.canGoBack {
                 ToolbarItem(placement: .topBarLeading) {

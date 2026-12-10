@@ -34,7 +34,7 @@ struct MoreView: View {
                         NavigationLink {
                             // Built when the row is opened, not when the list appears, so More
                             // doesn't create a web view for every item up front.
-                            LazyDestination { WebScreen(model: model.screen(for: item), title: item.title) }
+                            LazyDestination { WebScreen(model: model.screen(for: item), title: item.title, isPushed: true) }
                         } label: {
                             Label(item.title, systemImage: item.systemImage)
                         }
