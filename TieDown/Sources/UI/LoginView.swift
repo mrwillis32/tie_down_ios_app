@@ -160,7 +160,7 @@ struct LoginView: View {
         Menu {
             Picker("Server", selection: $environment) {
                 ForEach(AppEnvironment.allCases) { env in
-                    Text("\(env.displayName) — \(env.apiBaseURL.host() ?? "")").tag(env)
+                    Text("\(env.displayName) — \(AppEnvironment.serverLabel(for: env.apiBaseURL) ?? "")").tag(env)
                 }
             }
         } label: {

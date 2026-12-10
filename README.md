@@ -51,6 +51,14 @@ open TieDown.xcodeproj
 | Release (Archive) | `app.tiedown.us` / `api.tiedown.us` |
 | Debug with env var `TD_ENVIRONMENT=local` | `http://localhost:3001` / `http://localhost:8788` (`mise run dev`) |
 
+The server picked on the login screen (or with `TD_ENVIRONMENT`) is remembered per build configuration,
+so a choice made in a Debug build does not carry over to the Staging build.
+
+**Local on a real iPhone/iPad:** `localhost` there is the device, not your Mac. Add the launch
+environment variable `TD_LOCAL_HOST` (Scheme › Run › Arguments) with the Mac's address, for example
+`192.168.1.20` or `Henrys-MacBook-Pro.local`. The ports stay 3001 (app) and 8788 (API). The
+simulator needs nothing extra.
+
 Unit tests (`TieDownTests` target, includes a real TCP print to a fake printer):
 
 ```bash

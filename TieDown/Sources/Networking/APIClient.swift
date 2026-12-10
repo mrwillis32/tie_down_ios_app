@@ -108,7 +108,7 @@ struct APIClient: Sendable {
             || error.code == .dnsLookupFailed
             || error.code == .timedOut
         {
-            throw APIError.unreachable(host: url.host ?? baseURL.absoluteString)
+            throw APIError.unreachable(host: AppEnvironment.serverLabel(for: url) ?? baseURL.absoluteString)
         } catch {
             throw APIError.transport(error.localizedDescription)
         }

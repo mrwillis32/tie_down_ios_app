@@ -223,7 +223,7 @@ extension WebScreenModel: WKNavigationDelegate {
            let http = response.response as? HTTPURLResponse,
            http.statusCode == 426 || http.statusCode >= 500
         {
-            let host = http.url?.host ?? AppEnvironment.current.appHost
+            let host = AppEnvironment.serverLabel(for: http.url) ?? AppEnvironment.current.appHost
             loadError = .failed("The server at \(host) answered with an error (HTTP \(http.statusCode)).")
             return .cancel
         }
@@ -275,7 +275,8 @@ extension WebScreenModel: WKNavigationDelegate {
         if offlineCodes.contains(nsError.code) {
             loadError = .offline
         } else if unreachableCodes.contains(nsError.code) {
-            let host = (nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.host
+            let host = AppEnvironment.serverLabel(for: nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
+                ?? AppEnvironment.serverLabel(for: AppEnvironment.current.appBaseURL)
                 ?? AppEnvironment.current.appHost
             loadError = .unreachable(host)
         } else {
